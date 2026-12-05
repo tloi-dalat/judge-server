@@ -83,6 +83,7 @@ class PacketManager:
         self._batch = 0
         self._testcase_queue_lock = threading.Lock()
         self._testcase_queue: List[Tuple[int, Result]] = []
+        self._drain_acknowledged = threading.Event()
 
         # Exponential backoff: starting at 4 seconds, max 60 seconds.
         # If it fails to connect for something like 7 hours, it could RecursionError.
@@ -190,6 +191,15 @@ class PacketManager:
         threading.Thread(target=self._periodically_flush_testcase_queue).start()
         self._read_forever()
 
+    def drain(self) -> None:
+        log.info('Draining, asking the site to stop sending submissions.')
+        self._send_packet({'name': 'drain'})
+        if not self._drain_acknowledged.wait(10):
+            log.warning('Site did not acknowledge the drain request.')
+        while self.judge.grading:
+            time.sleep(1)
+        log.info('Drained, shutting down.')
+
     def disconnect(self):
         self.close()
         self.judge.abort_grading()
@@ -290,6 +300,8 @@ class PacketManager:
         elif name == 'disconnect':
             log.info('Received disconnect request, shutting down...')
             self.disconnect()
+        elif name == 'drain-acknowledged':
+            self._drain_acknowledged.set()
         else:
             log.error('Unknown packet %s, payload %s', name, packet)
 
