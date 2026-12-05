@@ -4,10 +4,10 @@ ARG REPO=VNOI-Admin/judge-server
 ARG TAG=master
 
 RUN apt-get update && \
-	apt-get install -y --no-install-recommends openjdk-25-jdk-headless openjdk-25-jre-headless golang unzip jq && \
+	apt-get install -y --no-install-recommends openjdk-25-jdk-headless openjdk-25-jre-headless unzip jq && \
 	rm -rf /var/lib/apt/lists/*
 
-# Install scratch-run + pypy + kotlin + rust
+# Install scratch-run + pypy + kotlin + rust + go
 RUN ARCH=$([ $(uname -m) = "x86_64" ] && echo "amd64" || echo "arm64") && \
 	curl --location -o scratch-run.zip $(curl -s https://api.github.com/repos/VNOI-Admin/scratch-run/releases/latest | grep -o -m 1 "https://github\.com.*.*linux_$ARCH\.zip") && \
 		unzip scratch-run.zip && \
@@ -21,6 +21,14 @@ RUN ARCH=$([ $(uname -m) = "x86_64" ] && echo "amd64" || echo "arm64") && \
 		/opt/pypy2/bin/pypy -mcompileall && \
 		chmod a+rx /opt/pypy2/lib /opt/pypy2/lib/*.so* && \
 		rm -f /opt/pypy2/bin/python* && \
+	curl -fsSL 'https://go.dev/dl/?mode=json' | \
+		jq -r --arg arch "$ARCH" 'first(.[] | select(.stable)) | .files[] | select(.os == "linux" and .arch == $arch and .kind == "archive") | "\(.sha256)  \(.filename)"' > go.sha256 && \
+		GO_ARCHIVE="$(cut -d' ' -f3 go.sha256)" && \
+		echo "Go: $GO_ARCHIVE" && test -n "$GO_ARCHIVE" && \
+		curl -fsSL -o "$GO_ARCHIVE" "https://go.dev/dl/$GO_ARCHIVE" && \
+		sha256sum -c go.sha256 && \
+		tar -C /opt -xzf "$GO_ARCHIVE" && \
+		rm "$GO_ARCHIVE" go.sha256 && \
 	curl -L -okotlin.zip "$(curl -s https://api.github.com/repos/JetBrains/kotlin/releases | \
 		jq -r '[.[] | select(.prerelease | not) | .assets | flatten | .[] | select((.name | startswith("kotlin-compiler")) and (.name | endswith(".zip"))) | .browser_download_url][0]')" && \
 		unzip kotlin.zip && mv kotlinc /opt/kotlin && rm kotlin.zip && \
@@ -37,7 +45,7 @@ RUN ARCH=$([ $(uname -m) = "x86_64" ] && echo "amd64" || echo "arm64") && \
 		) && \
 		rm -rf rust
 
-ENV PATH="/opt/kotlin/bin:/opt/pypy2/bin:/home/judge/.cargo/bin:${PATH}"
+ENV PATH="/opt/go/bin:/opt/kotlin/bin:/opt/pypy2/bin:/home/judge/.cargo/bin:${PATH}"
 
 ARG TARGETARCH
 RUN export DMOJ_TARGET_ARCH="$([ "$TARGETARCH" = arm64 ] && echo armv8-a || echo x86-64)" && \
