@@ -4,7 +4,7 @@ ARG REPO=VNOI-Admin/judge-server
 ARG TAG=master
 
 RUN apt-get update && \
-	apt-get install -y --no-install-recommends openjdk-25-jdk-headless openjdk-25-jre-headless unzip jq && \
+	apt-get install -y --no-install-recommends openjdk-25-jdk-headless openjdk-25-jre-headless libgnustep-base-dev unzip jq && \
 	rm -rf /var/lib/apt/lists/*
 
 # Install scratch-run + pypy + kotlin + rust + go
