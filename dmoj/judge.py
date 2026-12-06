@@ -672,6 +672,18 @@ def main():  # pragma: no cover
 
         signal.signal(signal.SIGUSR2, update_problem_signal)
 
+    main_thread_id = threading.get_ident()
+
+    def drain_and_exit():
+        judge.packet_manager.drain()
+        signal.pthread_kill(main_thread_id, signal.SIGINT)
+
+    def drain_signal(signum, frame):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        threading.Thread(target=drain_and_exit, daemon=True).start()
+
+    signal.signal(signal.SIGTERM, drain_signal)
+
     if judgeenv.api_listen:
         judge_instance = judge
 
